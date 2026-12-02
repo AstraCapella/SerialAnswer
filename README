@@ -1,0 +1,2 @@
+Serial port transceiver.
+主要函数在分立文件中编写，最后转入main.c

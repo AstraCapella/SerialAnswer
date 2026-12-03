@@ -35,7 +35,7 @@ void discard_top_nbytes(uint8_t *rx_buf,size_t *rx_len,size_t n){
     if(n>=*rx_len){
         for(int i=0;i<*rx_len;i++){
             rx_buf[i]=0;
-            rx_len=0;
+            *rx_len=0;
         }
     }
     else{
@@ -86,8 +86,8 @@ int Frame_Unpack(uint8_t *rx_buf,size_t *rx_len){
             Output.out_type=rx_buf[3];
             Output.out_seq=rx_buf[4];
             Output.out_payload_len=rx_buf[5];
-            memcpy(Output.out_payload,&rx_buf[6],8+rx_buf[5]);
-            discard_top_nbytes(rx_buf,rx_len,(size_t)rx_buf[5]);
+            memcpy(Output.out_payload,&rx_buf[6],rx_buf[5]);
+            discard_top_nbytes(rx_buf,rx_len,(size_t)rx_buf[5]+8);
             return 1;
         }
 
@@ -117,18 +117,18 @@ int main(){
         rx_len+=chunk;
         pos+=chunk;
         while(Frame_Unpack(rx_buffer,&rx_len)==1){
-            printf("TYPE=%02X SEQ=%02X PAYLOAD LENGTH=%u",Output.out_type,Output.out_seq,Output.out_payload_len);
+            printf("TYPE=%02X SEQ=%02X PAYLOAD LENGTH=%u \n",Output.out_type,Output.out_seq,Output.out_payload_len);
             float angle;
             memcpy(&angle, &Output.out_payload[2], 4);
             if(Output.out_type==0x82){
-                printf("SERIAL NUMBER=%hu REAL ANGLE=%.1f FIRST DIVISION LUX=%.hu",(uint16_t)Output.out_payload[0] | ((uint16_t)Output.out_payload[1] << 8)
-                ,angle,(uint16_t)Output.out_payload[10] | ((uint16_t)Output.out_payload[11] << 8));
+                printf("SERIAL NUMBER=%hu REAL ANGLE=%.1f FIRST DIVISION LUX=%.hu",(uint16_t)Output.out_payload[0] | ((uint16_t)Output.out_payload[1] << 8),angle,(uint16_t)Output.out_payload[10] | ((uint16_t)Output.out_payload[11] << 8));
             }
-            return 0;
+            
         }
+        
 
      }
-    
+    return 0;
 
     
     

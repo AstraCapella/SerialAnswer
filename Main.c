@@ -230,8 +230,9 @@ Snapshot Move_and_sample(int fd,float target_deg){
 
         }
     }
-    return Current_Snap;
-}
+    
+    }
+return Current_Snap;
 }
 
 void Submit_Film(int fd,uint8_t ch_num){
@@ -241,7 +242,7 @@ void Submit_Film(int fd,uint8_t ch_num){
     Film[2]=(Current_Snap.sample_id>>8) & 0xFF;
     Film[3]=ch_num;
     memcpy(&Film[4],Current_Snap.raw_angle,4);
-    memcpy(&Film[8],Current_Snap.light[ch_num-1],2);
+    memcpy(&Film[8],&Current_Snap.light[ch_num-1],2);
 
     Transciver(fd,0x30,Film,10);
 

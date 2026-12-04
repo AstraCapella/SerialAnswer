@@ -1,3 +1,5 @@
+#define _DEFAULT_SOURCE
+
 #include<stdio.h>
 #include<stdint.h>
 #include<string.h>
@@ -8,21 +10,24 @@
 #include<termios.h>
 #include<poll.h>
 #include<time.h>
-#define _DEFAULT_SOURCE
 
-/*Unpack function dependencies*/
-uint8_t rx_buffer[8192];
-size_t rx_len = 0;
-typedef struct{
-    uint8_t out_type;
-    uint8_t out_seq;
-    uint8_t out_payload_len;
-    uint8_t out_payload[64];
-}Package;
-Package Output;
-/*Unpack function dependencies*/
 
-/*Serial port IO Test*/
+void discard_top_nbytes(uint8_t *rx_buf,size_t *rx_len,size_t n){
+    if(n>=*rx_len){
+        for(int i=0;i<*rx_len;i++){
+            rx_buf[i]=0;
+            *rx_len=0;
+        }
+    }
+    else{
+        memmove(&rx_buf[0],&rx_buf[n],(size_t)(*rx_len-n));
+        *rx_len -= n;
+
+    }
+
+
+}
+
 uint16_t CRC16Calc (const uint8_t *data,size_t len){
     uint16_t crc = 0xFFFF; /*Initial CRC16 Remainer*/
 
@@ -39,6 +44,71 @@ uint16_t CRC16Calc (const uint8_t *data,size_t len){
     } 
     return crc;
 }
+
+/*Unpack function dependencies*/
+uint8_t rx_buffer[8192];
+size_t rx_len = 0;
+typedef struct{
+    uint8_t out_type;
+    uint8_t out_seq;
+    uint8_t out_payload_len;
+    uint8_t out_payload[64];
+}Package;
+Package Output;
+/*Unpack function dependencies*/
+
+int Frame_Unpack(uint8_t *rx_buf,size_t *rx_len){
+    while(*rx_len>0){
+        if(*rx_len==1){
+            if(rx_buf[0]==0xA5){
+                return 0;
+            }
+            else{
+                discard_top_nbytes(rx_buf,rx_len,1);
+                return 0;
+
+            }
+        }
+        if(rx_buf[0]!=0xA5 || rx_buf[1]!=0x5A){
+            discard_top_nbytes(rx_buf,rx_len,1);
+            continue;
+        }
+        if(*rx_len<6){
+            return 0;
+        }
+        else if (*rx_len>=6)
+        {
+            if(rx_buf[2]!=0x03 || rx_buf[5]>64){
+                discard_top_nbytes(rx_buf,rx_len,1);
+                continue;
+            }
+        }
+        uint8_t frame_len=8+rx_buf[5];
+        if(*rx_len<frame_len){
+            return 0;
+        }
+        uint16_t res_crc = CRC16Calc(&rx_buf[2],4+rx_buf[5]);
+        uint16_t get_crc = (uint16_t)rx_buf[6+rx_buf[5]]+((uint16_t)rx_buf[7+rx_buf[5]]<<8);
+        if(get_crc!=res_crc){
+            discard_top_nbytes(rx_buf,rx_len,1);
+            continue;
+        }
+        else{
+            Output.out_type=rx_buf[3];
+            Output.out_seq=rx_buf[4];
+            Output.out_payload_len=rx_buf[5];
+            memcpy(Output.out_payload,&rx_buf[6],rx_buf[5]);
+            discard_top_nbytes(rx_buf,rx_len,(size_t)rx_buf[5]+8);
+            return 1;
+        }
+
+        
+        
+    }
+    return 0;
+}
+
+/*Serial port IO Test*/
 size_t Frame_Assembler(uint8_t type,uint8_t seq,const uint8_t *payload,uint8_t payload_len,uint8_t *out_buffer){
 
     out_buffer[0]=0xA5;
@@ -107,7 +177,7 @@ int Transciver(int fd,uint8_t req_type,const uint8_t *payload,uint8_t payload_le
                         if(Output.out_seq!= cur_seq){
                             continue;
                         }
-                        if((Output.out_type==req_type | 0x80) || (Output.out_payload_len==3 && Output.out_payload[0]==req_type)){
+                        if((Output.out_type==(req_type | 0x80)) || (Output.out_type==0x80 && Output.out_payload_len==3 && Output.out_payload[0]==req_type)){
                             cur_seq++;
                             return 1;
                         }
@@ -116,5 +186,26 @@ int Transciver(int fd,uint8_t req_type,const uint8_t *payload,uint8_t payload_le
             }
         }
     }
+    return 0;
+}
+int main(int argc,char *argv[]){
+    if(argc<2){
+        return 1;
+    }
+    int fd = Serial_Init(argv[1]);
+    Transciver(fd,0x01,NULL,0);
+    uint16_t StarMap_Serial =(uint16_t)Output.out_payload[0]|((uint16_t)Output.out_payload[1]<<8);
+    float raw_angle1;
+    float raw_angle2;
+    float raw_angle3;
+    float shaft_speed;
+    memcpy(&raw_angle1,&Output.out_payload[2],4);
+    memcpy(&raw_angle2,&Output.out_payload[6],4);
+    memcpy(&raw_angle3,&Output.out_payload[10],4);
+    memcpy(&shaft_speed,&Output.out_payload[14],4);
+
+    uint16_t threshold = (uint16_t)Output.out_payload[18]|((uint16_t)Output.out_payload[19]<<8);
+
+    printf("星图号:%hu 三路粗角:%f %f %f 轴速:%f 门限%hu\n",StarMap_Serial,raw_angle1,raw_angle2,raw_angle3,shaft_speed,threshold);
     return 0;
 }

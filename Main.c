@@ -219,10 +219,10 @@ Snapshot Move_and_sample(int fd,float target_deg){
             if(Output.out_payload[16]==1){
                 usleep(80000);
             }
-        }
+        
         else if(Output.out_payload[16]==0){
             Current_Snap.sample_id = (uint16_t)Output.out_payload[0] | ((uint16_t)Output.out_payload[1]<<8);
-            memcpy(&Output.out_payload[2],Current_Snap.raw_angle,4);
+            memcpy(Current_Snap.raw_angle,&Output.out_payload[2],4);
             memcpy(&Current_Snap.light[0],&Output.out_payload[10],2);
             memcpy(&Current_Snap.light[1],&Output.out_payload[12],2);
             memcpy(&Current_Snap.light[2],&Output.out_payload[14],2);
@@ -232,6 +232,7 @@ Snapshot Move_and_sample(int fd,float target_deg){
     }
     return Current_Snap;
 }
+}
 
 void Submit_Film(int fd,uint8_t ch_num){
     uint8_t Film[10];
@@ -240,7 +241,7 @@ void Submit_Film(int fd,uint8_t ch_num){
     Film[2]=(Current_Snap.sample_id>>8) & 0xFF;
     Film[3]=ch_num;
     memcpy(&Film[4],Current_Snap.raw_angle,4);
-    memcpy(&Film[8],Current_Snap.light,2);
+    memcpy(&Film[8],Current_Snap.light[ch_num-1],2);
 
     Transciver(fd,0x30,Film,10);
 
@@ -266,13 +267,13 @@ int main(int argc,char *argv[]){
     for(int ch =0;ch<3;ch++){
         Move_and_sample(fd,init_angle[ch]);
         uint16_t L0 = Current_Snap.light[ch];
-        float delta =((1000-(int) L0/2.0f)*0.1f);
+        float delta =(((1000-(int) L0)/2.0f)*0.1f);
         Move_and_sample(fd,init_angle[ch]-delta);
         if(Current_Snap.light[ch]>=threshold){
             Submit_Film(fd,ch+1);
         }
         else{
-            Move_and_sample(fd,init_angle[ch]-delta);
+            Move_and_sample(fd,init_angle[ch]+delta);
             Submit_Film(fd,ch+1);
         }
     }
@@ -285,7 +286,7 @@ int main(int argc,char *argv[]){
     memcpy(&Light2,&Output.out_payload[8],2);
     memcpy(&Light3,&Output.out_payload[10],2);
 
-    if(Light1>threshold && Light2>threshold && Light3>threshold){
+    if(Light1>=threshold && Light2>=threshold && Light3>=threshold){
         Transciver(fd,0x40,NULL,0);
     }
     close(fd);
